@@ -1,0 +1,460 @@
+import javax.swing.*;
+import javax.swing.border.*;
+import java.awt.*;
+import java.util.*;
+
+public class HospitalEmergencyManagerGUI extends JFrame {
+
+    private static class Patient {
+        String id, name, age, disease, type, priority;
+        int arrival;
+
+        Patient(String id, String name, String age, String disease,
+                String type, String priority, int arrival) {
+            this.id = id;
+            this.name = name;
+            this.age = age;
+            this.disease = disease;
+            this.type = type;
+            this.priority = priority;
+            this.arrival = arrival;
+        }
+
+        public String toString() {
+            return id + " | " + name + " | Age: " + age
+                    + " | " + disease + " | " + priority;
+        }
+    }
+
+    private final PriorityQueue<Patient> emergencyQueue =
+            new PriorityQueue<>(
+                Comparator.comparingInt((Patient p) ->
+                    priorityValue(p.priority))
+                    .thenComparingInt(p -> p.arrival)
+            );
+
+    private final Queue<Patient> opdQueue = new LinkedList<>();
+
+    private final Map<String, Patient> patients = new LinkedHashMap<>();
+
+    private final DefaultListModel<String> emergencyModel =
+            new DefaultListModel<>();
+
+    private final DefaultListModel<String> opdModel =
+            new DefaultListModel<>();
+
+    private final DefaultListModel<String> historyModel =
+            new DefaultListModel<>();
+
+    private final DefaultListModel<String> activityModel =
+            new DefaultListModel<>();
+
+    private JTextField nameField, ageField, diseaseField, searchField;
+    private JComboBox<String> typeBox, priorityBox;
+
+    private JLabel totalLabel, emergencyLabel, opdLabel, statusLabel;
+
+    private int patientCounter = 1;
+    private int arrivalCounter = 1;
+
+    private final Color darkText = new Color(20, 35, 60);
+    private final Color navy = new Color(20, 45, 80);
+    private final Color lightBackground = new Color(242, 247, 253);
+
+    public HospitalEmergencyManagerGUI() {
+        setTitle("Hospital Emergency Manager");
+        setSize(1100, 850);
+        setMinimumSize(new Dimension(900, 700));
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setLocationRelativeTo(null);
+        getContentPane().setBackground(lightBackground);
+        setLayout(new BorderLayout(10, 10));
+
+        add(createHeader(), BorderLayout.NORTH);
+        add(createMainPanels(), BorderLayout.CENTER);
+        add(createFooter(), BorderLayout.SOUTH);
+
+        refreshQueues();
+        setVisible(true);
+    }
+
+    private JPanel createHeader() {
+        JPanel main = new JPanel();
+        main.setLayout(new BoxLayout(main, BoxLayout.Y_AXIS));
+        main.setBackground(lightBackground);
+        main.setBorder(new EmptyBorder(12, 15, 5, 15));
+
+        JLabel title = new JLabel("HOSPITAL EMERGENCY MANAGER");
+        title.setFont(new Font("Arial", Font.BOLD, 25));
+        title.setForeground(navy);
+        title.setAlignmentX(Component.CENTER_ALIGNMENT);
+
+        JLabel subtitle = new JLabel(
+                "Patient Registration and Queue Management System");
+        subtitle.setFont(new Font("Arial", Font.PLAIN, 14));
+        subtitle.setForeground(darkText);
+        subtitle.setAlignmentX(Component.CENTER_ALIGNMENT);
+
+        JPanel stats = new JPanel(new GridLayout(1, 3, 12, 0));
+        stats.setBackground(lightBackground);
+        stats.setBorder(new EmptyBorder(12, 0, 12, 0));
+
+        totalLabel = new JLabel("Total Patients: 0", SwingConstants.CENTER);
+        emergencyLabel = new JLabel("Emergency Queue: 0", SwingConstants.CENTER);
+        opdLabel = new JLabel("OPD Queue: 0", SwingConstants.CENTER);
+
+        styleStat(totalLabel);
+        styleStat(emergencyLabel);
+        styleStat(opdLabel);
+
+        stats.add(totalLabel);
+        stats.add(emergencyLabel);
+        stats.add(opdLabel);
+
+        JPanel registration = createRegistrationPanel();
+
+        main.add(title);
+        main.add(Box.createVerticalStrut(5));
+        main.add(subtitle);
+        main.add(stats);
+        main.add(registration);
+
+        return main;
+    }
+
+    private void styleStat(JLabel label) {
+        label.setFont(new Font("Arial", Font.BOLD, 15));
+        label.setForeground(darkText);
+        label.setOpaque(true);
+        label.setBackground(Color.WHITE);
+        label.setBorder(new CompoundBorder(
+                new LineBorder(new Color(190, 205, 225)),
+                new EmptyBorder(12, 5, 12, 5)
+        ));
+    }
+
+    private JPanel createRegistrationPanel() {
+        JPanel panel = new JPanel(new GridBagLayout());
+        panel.setBackground(Color.WHITE);
+        panel.setBorder(BorderFactory.createTitledBorder(
+                new LineBorder(new Color(150, 175, 205)),
+                "Patient Registration",
+                TitledBorder.LEFT,
+                TitledBorder.TOP,
+                new Font("Arial", Font.BOLD, 15),
+                navy
+        ));
+
+        GridBagConstraints g = new GridBagConstraints();
+        g.insets = new Insets(6, 8, 6, 8);
+        g.fill = GridBagConstraints.HORIZONTAL;
+
+        nameField = new JTextField(12);
+        ageField = new JTextField(5);
+        diseaseField = new JTextField(12);
+
+        typeBox = new JComboBox<>(new String[]{"Emergency", "OPD"});
+        priorityBox = new JComboBox<>(
+                new String[]{"Critical", "High", "Medium", "Low"});
+
+        addField(panel, g, 0, 0, "Patient Name:", nameField);
+        addField(panel, g, 2, 0, "Age:", ageField);
+        addField(panel, g, 4, 0, "Disease:", diseaseField);
+        addField(panel, g, 0, 1, "Patient Type:", typeBox);
+        addField(panel, g, 2, 1, "Priority:", priorityBox);
+
+        JButton registerButton = createButton(
+                "Register Patient", new Color(220, 238, 255));
+
+        registerButton.addActionListener(e -> registerPatient());
+
+        g.gridx = 4;
+        g.gridy = 1;
+        g.gridwidth = 2;
+        panel.add(registerButton, g);
+
+        return panel;
+    }
+
+    private void addField(JPanel panel, GridBagConstraints g,
+                          int x, int y, String label, JComponent field) {
+        g.gridwidth = 1;
+
+        JLabel text = new JLabel(label);
+        text.setForeground(darkText);
+        text.setFont(new Font("Arial", Font.BOLD, 12));
+
+        g.gridx = x;
+        g.gridy = y;
+        panel.add(text, g);
+
+        g.gridx = x + 1;
+        panel.add(field, g);
+
+        field.setFont(new Font("Arial", Font.PLAIN, 13));
+        field.setForeground(darkText);
+        field.setBackground(Color.WHITE);
+    }
+
+    private JPanel createMainPanels() {
+        JPanel main = new JPanel(new GridLayout(2, 2, 12, 12));
+        main.setBackground(lightBackground);
+        main.setBorder(new EmptyBorder(5, 15, 10, 15));
+
+        main.add(createListPanel("Emergency Priority Queue", emergencyModel));
+        main.add(createListPanel("OPD Patient Queue", opdModel));
+        main.add(createListPanel("Patient History", historyModel));
+        main.add(createListPanel("Activity Log", activityModel));
+
+        return main;
+    }
+
+    private JPanel createListPanel(String title,
+                                   DefaultListModel<String> model) {
+        JPanel panel = new JPanel(new BorderLayout());
+        panel.setBackground(Color.WHITE);
+
+        panel.setBorder(BorderFactory.createTitledBorder(
+                new LineBorder(new Color(150, 175, 205)),
+                title,
+                TitledBorder.LEFT,
+                TitledBorder.TOP,
+                new Font("Arial", Font.BOLD, 14),
+                navy
+        ));
+
+        JList<String> list = new JList<>(model);
+        list.setFont(new Font("Arial", Font.PLAIN, 13));
+        list.setForeground(darkText);
+        list.setBackground(Color.WHITE);
+        list.setSelectionBackground(new Color(210, 230, 250));
+        list.setSelectionForeground(darkText);
+
+        JScrollPane scroll = new JScrollPane(list);
+        scroll.setBorder(new EmptyBorder(5, 5, 5, 5));
+
+        panel.add(scroll, BorderLayout.CENTER);
+
+        return panel;
+    }
+
+    private JPanel createFooter() {
+        JPanel footer = new JPanel(new BorderLayout(5, 5));
+        footer.setBackground(lightBackground);
+        footer.setBorder(new EmptyBorder(5, 15, 12, 15));
+
+        JPanel controls = new JPanel(new FlowLayout(FlowLayout.CENTER, 10, 5));
+        controls.setBackground(lightBackground);
+
+        JButton serveEmergency = createButton(
+                "Serve Emergency", new Color(220, 238, 255));
+
+        JButton serveOPD = createButton(
+                "Serve OPD", new Color(225, 245, 230));
+
+        JButton searchButton = createButton(
+                "Search Patient", new Color(235, 240, 250));
+
+        searchField = new JTextField(15);
+        searchField.setFont(new Font("Arial", Font.PLAIN, 14));
+        searchField.setForeground(darkText);
+        searchField.setBackground(Color.WHITE);
+
+        serveEmergency.addActionListener(e -> serveEmergency());
+        serveOPD.addActionListener(e -> serveOPD());
+        searchButton.addActionListener(e -> searchPatient());
+
+        controls.add(serveEmergency);
+        controls.add(serveOPD);
+        controls.add(searchField);
+        controls.add(searchButton);
+
+        statusLabel = new JLabel("Ready. Register a patient to begin.");
+        statusLabel.setFont(new Font("Arial", Font.BOLD, 15));
+        statusLabel.setForeground(darkText);
+
+        footer.add(controls, BorderLayout.NORTH);
+        footer.add(statusLabel, BorderLayout.SOUTH);
+
+        return footer;
+    }
+
+    private JButton createButton(String text, Color background) {
+        JButton button = new JButton(text);
+
+        button.setFont(new Font("Arial", Font.BOLD, 14));
+
+        // DARK BUTTON TEXT
+        button.setForeground(darkText);
+
+        button.setBackground(background);
+        button.setOpaque(true);
+        button.setBorder(new LineBorder(navy, 1));
+        button.setFocusPainted(false);
+        button.setPreferredSize(new Dimension(155, 42));
+
+        return button;
+    }
+
+    private static int priorityValue(String priority) {
+        switch (priority) {
+            case "Critical": return 1;
+            case "High": return 2;
+            case "Medium": return 3;
+            default: return 4;
+        }
+    }
+
+    private void registerPatient() {
+        String name = nameField.getText().trim();
+        String age = ageField.getText().trim();
+        String disease = diseaseField.getText().trim();
+
+        if (name.isEmpty() || age.isEmpty() || disease.isEmpty()) {
+            showMessage("Please fill all patient details.");
+            return;
+        }
+
+        try {
+            int ageNumber = Integer.parseInt(age);
+
+            if (ageNumber <= 0 || ageNumber > 120) {
+                showMessage("Please enter a valid age.");
+                return;
+            }
+        } catch (NumberFormatException ex) {
+            showMessage("Age must be a number.");
+            return;
+        }
+
+        String id = "P" + patientCounter++;
+
+        String type = (String) typeBox.getSelectedItem();
+        String priority = (String) priorityBox.getSelectedItem();
+
+        Patient patient = new Patient(
+                id, name, age, disease, type, priority, arrivalCounter++);
+
+        patients.put(id, patient);
+
+        if ("Emergency".equals(type)) {
+            emergencyQueue.add(patient);
+        } else {
+            opdQueue.add(patient);
+        }
+
+        historyModel.addElement(
+                "Registered: " + id + " - " + name + " (" + type + ")");
+
+        activityModel.addElement(
+                "New patient registered: " + name + " [" + id + "]");
+
+        nameField.setText("");
+        ageField.setText("");
+        diseaseField.setText("");
+
+        refreshQueues();
+
+        showMessage("Patient registered successfully. ID: " + id);
+    }
+
+    private void serveEmergency() {
+        Patient patient = emergencyQueue.poll();
+
+        if (patient == null) {
+            showMessage("No emergency patient in the queue.");
+            return;
+        }
+
+        historyModel.addElement(
+                "Served Emergency: " + patient.id + " - " + patient.name);
+
+        activityModel.addElement(
+                "Emergency patient served: " + patient.name);
+
+        refreshQueues();
+
+        showMessage("Emergency patient served: " + patient.name);
+    }
+
+    private void serveOPD() {
+        Patient patient = opdQueue.poll();
+
+        if (patient == null) {
+            showMessage("No OPD patient in the queue.");
+            return;
+        }
+
+        historyModel.addElement(
+                "Served OPD: " + patient.id + " - " + patient.name);
+
+        activityModel.addElement(
+                "OPD patient served: " + patient.name);
+
+        refreshQueues();
+
+        showMessage("OPD patient served: " + patient.name);
+    }
+
+    private void searchPatient() {
+        String id = searchField.getText().trim();
+
+        if (id.isEmpty()) {
+            showMessage("Please enter a patient ID.");
+            return;
+        }
+
+        Patient patient = patients.get(id);
+
+        if (patient == null) {
+            showMessage("Patient not found.");
+        } else {
+            String details = "ID: " + patient.id
+                    + "\nName: " + patient.name
+                    + "\nAge: " + patient.age
+                    + "\nDisease: " + patient.disease
+                    + "\nType: " + patient.type
+                    + "\nPriority: " + patient.priority;
+
+            JOptionPane.showMessageDialog(
+                    this, details, "Patient Details",
+                    JOptionPane.INFORMATION_MESSAGE);
+        }
+    }
+
+    private void refreshQueues() {
+        emergencyModel.clear();
+        opdModel.clear();
+
+        ArrayList<Patient> emergencyList =
+                new ArrayList<>(emergencyQueue);
+
+        emergencyList.sort(
+                Comparator.comparingInt((Patient p) ->
+                        priorityValue(p.priority))
+                        .thenComparingInt(p -> p.arrival)
+        );
+
+        for (Patient p : emergencyList) {
+            emergencyModel.addElement(p.toString());
+        }
+
+        for (Patient p : opdQueue) {
+            opdModel.addElement(p.toString());
+        }
+
+        totalLabel.setText("Total Patients: " + patients.size());
+        emergencyLabel.setText(
+                "Emergency Queue: " + emergencyQueue.size());
+        opdLabel.setText("OPD Queue: " + opdQueue.size());
+    }
+
+    private void showMessage(String message) {
+        statusLabel.setText(message);
+    }
+
+    public static void main(String[] args) {
+        SwingUtilities.invokeLater(
+                HospitalEmergencyManagerGUI::new);
+    }
+}
