@@ -1,0 +1,422 @@
+import java.util.Scanner;
+
+public class HospitalEmergencyManager {
+
+    static final int MAX = 100;
+    static final int HASH_SIZE = 211;
+    static final Scanner input = new Scanner(System.in);
+    static int arrivalCounter = 0;
+
+    // Patient record
+    static class Patient {
+        int id, age, priority, arrival;
+        String name, problem, type;
+
+        Patient(int id, String name, int age, String problem,
+                String type, int priority, int arrival) {
+            this.id = id;
+            this.name = name;
+            this.age = age;
+            this.problem = problem;
+            this.type = type;
+            this.priority = priority;
+            this.arrival = arrival;
+        }
+    }
+
+    // Hash Table using an array and linear probing
+    static class PatientHashTable {
+        private Patient[] table = new Patient[HASH_SIZE];
+        private int size = 0;
+
+        boolean insert(Patient patient) {
+            if (size == HASH_SIZE) return false;
+
+            int start = Math.floorMod(patient.id, HASH_SIZE);
+
+            for (int i = 0; i < HASH_SIZE; i++) {
+                int index = (start + i) % HASH_SIZE;
+
+                if (table[index] == null) {
+                    table[index] = patient;
+                    size++;
+                    return true;
+                }
+                if (table[index].id == patient.id) {
+                    return false;
+                }
+            }
+            return false;
+        }
+
+        Patient search(int id) {
+            int start = Math.floorMod(id, HASH_SIZE);
+
+            for (int i = 0; i < HASH_SIZE; i++) {
+                int index = (start + i) % HASH_SIZE;
+
+                if (table[index] == null) {
+                    return null;
+                }
+                if (table[index].id == id) {
+                    return table[index];
+                }
+            }
+            return null;
+        }
+    }
+
+    // Array-based Priority Queue: higher priority first;
+    // patients with equal priority remain in arrival order.
+    static class EmergencyPriorityQueue {
+        private Patient[] queue = new Patient[MAX];
+        private int size = 0;
+
+        boolean isFull() {
+            return size == MAX;
+        }
+
+        boolean isEmpty() {
+            return size == 0;
+        }
+
+        boolean enqueue(Patient patient) {
+            if (isFull()) return false;
+
+            int i = size - 1;
+            while (i >= 0 && queue[i].priority < patient.priority) {
+                queue[i + 1] = queue[i];
+                i--;
+            }
+
+            // For equal priority, new patient is placed after earlier arrivals.
+            queue[i + 1] = patient;
+            size++;
+            return true;
+        }
+
+        Patient dequeue() {
+            if (isEmpty()) return null;
+
+            Patient served = queue[0];
+            for (int i = 1; i < size; i++) {
+                queue[i - 1] = queue[i];
+            }
+            queue[size - 1] = null;
+            size--;
+            return served;
+        }
+
+        void display() {
+            if (isEmpty()) {
+                System.out.println("No emergency patients waiting.");
+                return;
+            }
+
+            System.out.println("\nEmergency Waiting List (highest priority first):");
+            for (int i = 0; i < size; i++) {
+                printPatient(queue[i]);
+                System.out.println("Priority: " + queue[i].priority);
+            }
+        }
+    }
+
+    // Circular Queue for OPD patients (stores patient IDs)
+    static class OPDQueue {
+        private int[] ids = new int[MAX];
+        private int front = 0;
+        private int rear = -1;
+        private int count = 0;
+
+        boolean isFull() {
+            return count == MAX;
+        }
+
+        boolean isEmpty() {
+            return count == 0;
+        }
+
+        boolean enqueue(int id) {
+            if (isFull()) return false;
+
+            rear = (rear + 1) % MAX;
+            ids[rear] = id;
+            count++;
+            return true;
+        }
+
+        int dequeue() {
+            if (isEmpty()) return -1;
+
+            int id = ids[front];
+            front = (front + 1) % MAX;
+            count--;
+            return id;
+        }
+
+        void display(PatientHashTable patients) {
+            if (isEmpty()) {
+                System.out.println("No OPD patients waiting.");
+                return;
+            }
+
+            System.out.println("\nOPD Waiting List (arrival order):");
+            for (int i = 0; i < count; i++) {
+                int index = (front + i) % MAX;
+                Patient patient = patients.search(ids[index]);
+                if (patient != null) printPatient(patient);
+            }
+        }
+    }
+
+    // Singly Linked List for served-patient visit history
+    static class VisitHistory {
+        private static class Node {
+            Patient data;
+            Node next;
+
+            Node(Patient data) {
+                this.data = data;
+                this.next = null;
+            }
+        }
+
+        private Node head = null;
+        private Node tail = null;
+
+        void add(Patient patient) {
+            Node newNode = new Node(patient);
+
+            if (head == null) {
+                head = tail = newNode;
+            } else {
+                tail.next = newNode;
+                tail = newNode;
+            }
+        }
+
+        void display() {
+            if (head == null) {
+                System.out.println("No visit history available.");
+                return;
+            }
+
+            System.out.println("\nServed Patient Visit History:");
+            Node current = head;
+            while (current != null) {
+                printPatient(current.data);
+                current = current.next;
+            }
+        }
+    }
+
+    static int readInt(String message) {
+        while (true) {
+            System.out.print(message);
+            String line = input.nextLine().trim();
+            try {
+                return Integer.parseInt(line);
+            } catch (NumberFormatException e) {
+                System.out.println("Please enter a valid whole number.");
+            }
+        }
+    }
+
+    static String readText(String message) {
+        while (true) {
+            System.out.print(message);
+            String value = input.nextLine().trim();
+            if (!value.isEmpty()) return value;
+            System.out.println("This field cannot be empty.");
+        }
+    }
+
+    static void printPatient(Patient p) {
+        System.out.println("ID: " + p.id
+                + " | Name: " + p.name
+                + " | Age: " + p.age
+                + " | Problem: " + p.problem
+                + " | Type: " + p.type);
+    }
+
+    static void registerPatient(PatientHashTable patients,
+                                EmergencyPriorityQueue emergency,
+                                OPDQueue opd) {
+        if (emergency.isFull() && opd.isFull()) {
+            System.out.println("Both waiting lists are full.");
+            return;
+        }
+
+        int id = readInt("Enter patient ID: ");
+        if (id <= 0) {
+            System.out.println("Patient ID must be a positive number.");
+            return;
+        }
+        if (patients.search(id) != null) {
+            System.out.println("This patient ID already exists.");
+            return;
+        }
+
+        String name = readText("Enter patient name: ");
+        int age = readInt("Enter patient age: ");
+        if (age <= 0 || age > 120) {
+            System.out.println("Enter a valid age between 1 and 120.");
+            return;
+        }
+
+        String problem = readText("Enter patient problem: ");
+
+        System.out.println("1. Emergency");
+        System.out.println("2. OPD");
+        int typeChoice = readInt("Select patient type: ");
+
+        if (typeChoice != 1 && typeChoice != 2) {
+            System.out.println("Invalid patient type.");
+            return;
+        }
+
+        int priority = 0;
+        String type;
+
+        if (typeChoice == 1) {
+            if (emergency.isFull()) {
+                System.out.println("Emergency waiting list is full.");
+                return;
+            }
+            priority = readInt("Enter priority (1-5, 5 is most urgent): ");
+            if (priority < 1 || priority > 5) {
+                System.out.println("Priority must be between 1 and 5.");
+                return;
+            }
+            type = "Emergency";
+        } else {
+            if (opd.isFull()) {
+                System.out.println("OPD waiting list is full.");
+                return;
+            }
+            type = "OPD";
+        }
+
+        Patient patient = new Patient(id, name, age, problem,
+                type, priority, ++arrivalCounter);
+
+        if (!patients.insert(patient)) {
+            System.out.println("Patient could not be stored. Hash table is full.");
+            arrivalCounter--;
+            return;
+        }
+
+        boolean added = (typeChoice == 1)
+                ? emergency.enqueue(patient)
+                : opd.enqueue(patient.id);
+
+        if (!added) {
+            System.out.println("Waiting list is full; registration cancelled.");
+            System.out.println("Please restart the program before reusing this ID.");
+            return;
+        }
+
+        System.out.println("Patient registered successfully!");
+    }
+
+    static void serveEmergency(EmergencyPriorityQueue emergency,
+                               VisitHistory history) {
+        Patient patient = emergency.dequeue();
+
+        if (patient == null) {
+            System.out.println("No emergency patients available.");
+            return;
+        }
+
+        System.out.println("\nEmergency patient served:");
+        printPatient(patient);
+        System.out.println("Priority: " + patient.priority);
+        history.add(patient);
+    }
+
+    static void serveOPD(OPDQueue opd, PatientHashTable patients,
+                         VisitHistory history) {
+        int id = opd.dequeue();
+
+        if (id == -1) {
+            System.out.println("No OPD patients available.");
+            return;
+        }
+
+        Patient patient = patients.search(id);
+        if (patient != null) {
+            System.out.println("\nOPD patient served:");
+            printPatient(patient);
+            history.add(patient);
+        }
+    }
+
+    static void searchPatient(PatientHashTable patients) {
+        int id = readInt("Enter patient ID to search: ");
+        Patient patient = patients.search(id);
+
+        if (patient == null) {
+            System.out.println("Patient not found.");
+        } else {
+            System.out.println("\nPatient record found:");
+            printPatient(patient);
+            if (patient.type.equals("Emergency")) {
+                System.out.println("Priority: " + patient.priority);
+            }
+        }
+    }
+
+    public static void main(String[] args) {
+        PatientHashTable patients = new PatientHashTable();
+        EmergencyPriorityQueue emergency = new EmergencyPriorityQueue();
+        OPDQueue opd = new OPDQueue();
+        VisitHistory history = new VisitHistory();
+
+        int choice;
+
+        do {
+            System.out.println("\n===== HOSPITAL EMERGENCY MANAGER =====");
+            System.out.println("1. Register Patient");
+            System.out.println("2. Serve Emergency Patient");
+            System.out.println("3. Serve OPD Patient");
+            System.out.println("4. Search Patient by ID");
+            System.out.println("5. Display Emergency Waiting List");
+            System.out.println("6. Display OPD Waiting List");
+            System.out.println("7. Display Visit History");
+            System.out.println("8. Exit");
+
+            choice = readInt("Enter your choice: ");
+
+            switch (choice) {
+                case 1:
+                    registerPatient(patients, emergency, opd);
+                    break;
+                case 2:
+                    serveEmergency(emergency, history);
+                    break;
+                case 3:
+                    serveOPD(opd, patients, history);
+                    break;
+                case 4:
+                    searchPatient(patients);
+                    break;
+                case 5:
+                    emergency.display();
+                    break;
+                case 6:
+                    opd.display(patients);
+                    break;
+                case 7:
+                    history.display();
+                    break;
+                case 8:
+                    System.out.println("Thank you for using Hospital Emergency Manager!");
+                    break;
+                default:
+                    System.out.println("Invalid choice. Please select 1 to 8.");
+            }
+        } while (choice != 8);
+
+        input.close();
+    }
+}
